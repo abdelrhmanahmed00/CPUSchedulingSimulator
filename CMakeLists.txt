@@ -40,6 +40,10 @@ qt_add_executable(CPUSchedulingSimulator
     algorithms/SJFScheduler.cpp
     algorithms/SRTFScheduler.h
     algorithms/SRTFScheduler.cpp
+    algorithms/RoundRobinScheduler.h
+    algorithms/RoundRobinScheduler.cpp
+    algorithms/PriorityScheduler.h
+    algorithms/PriorityScheduler.cpp
 )
 
 target_include_directories(CPUSchedulingSimulator

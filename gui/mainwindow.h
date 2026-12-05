@@ -15,6 +15,8 @@ class QTableWidget;
 class QComboBox;
 class QPushButton;
 class QLabel;
+class QSpinBox;
+class QWidget;
 
 // Top-level application window: owns the sidebar navigation, the four
 // pages (Overview/Simulator/Algorithms/About), and all the wiring between
@@ -57,6 +59,9 @@ private:
     QComboBox *m_algorithmCombo = nullptr;
     QPushButton *m_runButton = nullptr;
     QPushButton *m_resetButton = nullptr;
+    QSpinBox *m_quantumSpin = nullptr;
+    QLabel *m_quantumLabel = nullptr;
+    QWidget *m_quantumContainer = nullptr;
 
     StatCard *m_totalProcessesCard = nullptr;
     StatCard *m_avgWaitingCard = nullptr;

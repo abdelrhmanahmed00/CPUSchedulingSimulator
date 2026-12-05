@@ -14,6 +14,7 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QSpinBox>
 #include <QStackedWidget>
 #include <QStyle>
 #include <QStyledItemDelegate>
@@ -32,6 +33,8 @@
 #include "algorithms/FCFSScheduler.h"
 #include "algorithms/SJFScheduler.h"
 #include "algorithms/SRTFScheduler.h"
+#include "algorithms/RoundRobinScheduler.h"
+#include "algorithms/PriorityScheduler.h"
 
 namespace {
 QFrame *makeCard(QWidget *parent = nullptr)
@@ -182,10 +185,10 @@ MainWindow::~MainWindow() = default;
 void MainWindow::seedDefaultProcesses()
 {
     m_processes = {
-        {1, 0, 8},
-        {2, 1, 4},
-        {3, 2, 9},
-        {4, 3, 5},
+        {1, 0, 8, 2, 0, 0, 0, 0},
+        {2, 1, 4, 1, 0, 0, 0, 0},
+        {3, 2, 9, 4, 0, 0, 0, 0},
+        {4, 3, 5, 3, 0, 0, 0, 0},
     };
 }
 
@@ -211,7 +214,7 @@ QWidget *MainWindow::buildSimulatorPage()
     titleBox->setSpacing(4);
     auto *title = new QLabel(QStringLiteral("CPU Scheduling Simulator"));
     title->setObjectName("simulatorPageTitle");
-    auto *subtitle = new QLabel(QStringLiteral("Visualize and compare FCFS, SJF, and SRTF scheduling in real time."));
+    auto *subtitle = new QLabel(QStringLiteral("Visualize and compare FCFS, SJF, SRTF, Round Robin, and Priority scheduling in real time."));
     subtitle->setObjectName("pageSubtitle");
     titleBox->addWidget(title);
     titleBox->addWidget(subtitle);
@@ -223,6 +226,8 @@ QWidget *MainWindow::buildSimulatorPage()
     m_algorithmCombo->addItem(QStringLiteral("FCFS — First Come First Served"));
     m_algorithmCombo->addItem(QStringLiteral("SJF — Shortest Job First"));
     m_algorithmCombo->addItem(QStringLiteral("SRTF — Shortest Remaining Time First"));
+    m_algorithmCombo->addItem(QStringLiteral("Round Robin (RR)"));
+    m_algorithmCombo->addItem(QStringLiteral("Priority (Preemptive)"));
 
     m_algorithmCombo->setView(new QListView(m_algorithmCombo));
     m_algorithmCombo->setItemDelegate(new AlgorithmItemDelegate(m_algorithmCombo, m_algorithmCombo));
@@ -247,6 +252,25 @@ QWidget *MainWindow::buildSimulatorPage()
     headerRow->addWidget(m_algorithmCombo);
     headerRow->addWidget(m_runButton);
     headerRow->addWidget(m_resetButton);
+
+    // Time quantum control — visible only when Round Robin is selected.
+    m_quantumContainer = new QWidget();
+    auto *quantumLayout = new QHBoxLayout(m_quantumContainer);
+    quantumLayout->setContentsMargins(0, 0, 0, 0);
+    quantumLayout->setSpacing(6);
+    m_quantumLabel = new QLabel(QStringLiteral("Time Quantum:"));
+    m_quantumLabel->setObjectName("sectionCaption");
+    m_quantumSpin = new QSpinBox();
+    m_quantumSpin->setRange(1, 100);
+    m_quantumSpin->setValue(2);
+    m_quantumSpin->setFixedWidth(70);
+    m_quantumSpin->setFixedHeight(34);
+    m_quantumSpin->setToolTip(QStringLiteral("Maximum time each process runs before being preempted (Round Robin)"));
+    quantumLayout->addWidget(m_quantumLabel);
+    quantumLayout->addWidget(m_quantumSpin);
+    headerRow->addWidget(m_quantumContainer);
+    m_quantumContainer->setVisible(false);
+
     layout->addLayout(headerRow);
 
     // --- Stat cards ---------------------------------------------------
@@ -286,12 +310,13 @@ QWidget *MainWindow::buildSimulatorPage()
     processHeaderRow->addWidget(addButton);
     processLayout->addLayout(processHeaderRow);
 
-    m_processTable = new QTableWidget(0, 4);
+    m_processTable = new QTableWidget(0, 5);
     styleResultTable(m_processTable);
     m_processTable->setHorizontalHeaderLabels({QStringLiteral("PID"), QStringLiteral("Arrival Time"),
-                                                QStringLiteral("Burst Time"), QStringLiteral("Actions")});
-    m_processTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Fixed);
-    m_processTable->setColumnWidth(3, 160);
+                                                QStringLiteral("Burst Time"), QStringLiteral("Priority"),
+                                                QStringLiteral("Actions")});
+    m_processTable->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Fixed);
+    m_processTable->setColumnWidth(4, 160);
     processLayout->addWidget(m_processTable);
 
     layout->addWidget(processCard);
@@ -310,10 +335,11 @@ QWidget *MainWindow::buildSimulatorPage()
     resultsTitle->setObjectName("sectionTitle");
     resultsLayout->addWidget(resultsTitle);
 
-    m_resultsTable = new QTableWidget(0, 6);
+    m_resultsTable = new QTableWidget(0, 7);
     styleResultTable(m_resultsTable);
     m_resultsTable->setHorizontalHeaderLabels({QStringLiteral("PID"), QStringLiteral("Arrival Time"),
-                                                QStringLiteral("Burst Time"), QStringLiteral("Completion Time"),
+                                                QStringLiteral("Burst Time"), QStringLiteral("Priority"),
+                                                QStringLiteral("Completion Time"),
                                                 QStringLiteral("Turnaround Time"), QStringLiteral("Waiting Time")});
     resultsLayout->addWidget(m_resultsTable);
 
@@ -325,6 +351,9 @@ QWidget *MainWindow::buildSimulatorPage()
     connect(m_runButton, &QPushButton::clicked, this, &MainWindow::onRunSimulation);
     connect(m_resetButton, &QPushButton::clicked, this, &MainWindow::onResetClicked);
     connect(addButton, &QPushButton::clicked, this, &MainWindow::onAddProcessClicked);
+    connect(m_algorithmCombo, &QComboBox::currentIndexChanged, this, [this](int index) {
+        m_quantumContainer->setVisible(index == 3); // RR is at index 3
+    });
 
     clearResults();
     return scrollArea;
@@ -358,7 +387,8 @@ QWidget *MainWindow::buildOverviewPage()
     introTitle->setObjectName("sectionTitle");
     auto *introBody = new QLabel(QStringLiteral(
         "Define a queue of processes with their arrival and burst times, choose between "
-        "First-Come-First-Served, Shortest Job First, or Shortest Remaining Time First, and "
+        "First-Come-First-Served, Shortest Job First, Shortest Remaining Time First, "
+        "Round Robin, or Priority Scheduling, and "
         "watch the resulting schedule animate on a proportional Gantt timeline — complete "
         "with completion, turnaround, and waiting time statistics computed from the real "
         "scheduling result, not placeholder numbers."));
@@ -376,6 +406,8 @@ QWidget *MainWindow::buildOverviewPage()
         {QStringLiteral("FCFS"), QStringLiteral("Runs processes strictly in arrival order."), Theme::PrimaryPurple},
         {QStringLiteral("SJF"), QStringLiteral("Non-preemptive — always picks the shortest ready job."), Theme::PinkAccent},
         {QStringLiteral("SRTF"), QStringLiteral("Preemptive — switches to whichever job has the least time left."), Theme::CyanAccent},
+        {QStringLiteral("Round Robin"), QStringLiteral("Preemptive — time-shares the CPU with a fixed quantum."), QColor("#F2B84B")},
+        {QStringLiteral("Priority"), QStringLiteral("Preemptive — runs highest-priority ready process, preempting lower ones."), QColor("#4CAF8C")},
     };
     for (const Chip &chip : chips) {
         auto *card = makeCard();
@@ -417,7 +449,7 @@ QWidget *MainWindow::buildAlgorithmsPage()
 
     auto *title = new QLabel(QStringLiteral("Algorithms"));
     title->setObjectName("pageTitle");
-    auto *subtitle = new QLabel(QStringLiteral("The three scheduling strategies implemented in this simulator."));
+    auto *subtitle = new QLabel(QStringLiteral("The five scheduling strategies implemented in this simulator."));
     subtitle->setObjectName("pageSubtitle");
     layout->addWidget(title);
     layout->addWidget(subtitle);
@@ -444,6 +476,21 @@ QWidget *MainWindow::buildAlgorithmsPage()
                          "newly arrived one is shorter. Produces the lowest possible average waiting time at "
                          "the cost of frequent context switches."),
          Theme::CyanAccent},
+        {QStringLiteral("Round Robin (RR)"),
+         QStringLiteral("Preemptive · fixed time quantum"),
+         QStringLiteral("Each process receives a fixed slice of CPU time — the time quantum. When a process's "
+                         "quantum expires, it is preempted and placed at the back of the ready queue, and the "
+                         "next process in line runs. This ensures every process gets regular CPU access and is "
+                         "widely used in time-sharing systems. Shorter quanta improve responsiveness but increase "
+                         "context-switch overhead."),
+         QColor("#F2B84B")},
+        {QStringLiteral("Priority Scheduling (Preemptive)"),
+         QStringLiteral("Preemptive · lowest priority number runs first"),
+         QStringLiteral("At each time unit, the CPU executes whichever ready process has the highest "
+                         "priority (lowest priority value). If a newly arrived process has higher priority "
+                         "than the running one, it immediately preempts it. Ties are broken by earlier "
+                         "arrival time."),
+         QColor("#4CAF8C")},
     };
 
     for (const AlgoInfo &info : infos) {
@@ -504,12 +551,12 @@ QWidget *MainWindow::buildAboutPage()
     auto *name = new QLabel(QStringLiteral("CPU Scheduling Simulator"));
     name->setObjectName("sectionTitle");
     auto *body = new QLabel(QStringLiteral(
-        "A C++ / Qt 6 Widgets desktop application that simulates and visualizes three CPU "
+        "A C++ / Qt 6 Widgets desktop application that simulates and visualizes five CPU "
         "scheduling algorithms. The codebase is split into three layers: core (shared Process, "
-        "GanttSegment, and ScheduleResult data structures), algorithms (the FCFS, SJF, and SRTF "
-        "scheduler implementations behind a common SchedulingAlgorithm interface), and gui (this "
-        "dashboard, which only collects input and renders results — it never reimplements "
-        "scheduling logic). Built with CMake and the Qt 6 Widgets module."));
+        "GanttSegment, and ScheduleResult data structures), algorithms (the FCFS, SJF, SRTF, "
+        "Round Robin, and Priority scheduler implementations behind a common SchedulingAlgorithm "
+        "interface), and gui (this dashboard, which only collects input and renders results — it "
+        "never reimplements scheduling logic). Built with CMake and the Qt 6 Widgets module."));
     body->setWordWrap(true);
     body->setStyleSheet(QStringLiteral("color:#55546E; font-size:12px;"));
 
@@ -531,6 +578,7 @@ void MainWindow::refreshProcessTable()
         m_processTable->setItem(row, 0, makeCenteredItem(QStringLiteral("P%1").arg(p.pid)));
         m_processTable->setItem(row, 1, makeCenteredItem(QString::number(p.arrivalTime)));
         m_processTable->setItem(row, 2, makeCenteredItem(QString::number(p.burstTime)));
+        m_processTable->setItem(row, 3, makeCenteredItem(QString::number(p.priority)));
 
         auto *actionsWidget = new QWidget();
         auto *actionsLayout = new QHBoxLayout(actionsWidget);
@@ -555,7 +603,7 @@ void MainWindow::refreshProcessTable()
         actionsLayout->addWidget(deleteButton);
         actionsLayout->addStretch(1);
 
-        m_processTable->setCellWidget(row, 3, actionsWidget);
+        m_processTable->setCellWidget(row, 4, actionsWidget);
     }
 
     // Deferred: at startup this runs before the window is shown, when the
@@ -582,6 +630,7 @@ void MainWindow::editProcessByPid(int pid)
         const Process updated = dialog.resultProcess();
         it->arrivalTime = updated.arrivalTime;
         it->burstTime = updated.burstTime;
+        it->priority = updated.priority;
         refreshProcessTable();
     }
 }
@@ -616,6 +665,8 @@ void MainWindow::onRunSimulation()
     case 0: scheduler = std::make_unique<FCFSScheduler>(); break;
     case 1: scheduler = std::make_unique<SJFScheduler>(); break;
     case 2: scheduler = std::make_unique<SRTFScheduler>(); break;
+    case 3: scheduler = std::make_unique<RoundRobinScheduler>(m_quantumSpin->value()); break;
+    case 4: scheduler = std::make_unique<PriorityScheduler>(); break;
     default: return;
     }
 
@@ -651,9 +702,10 @@ void MainWindow::applyResult(const ScheduleResult &result)
         m_resultsTable->setItem(row, 0, makeCenteredItem(QStringLiteral("P%1").arg(p.pid)));
         m_resultsTable->setItem(row, 1, makeCenteredItem(QString::number(p.arrivalTime)));
         m_resultsTable->setItem(row, 2, makeCenteredItem(QString::number(p.burstTime)));
-        m_resultsTable->setItem(row, 3, makeCenteredItem(QString::number(p.completionTime)));
-        m_resultsTable->setItem(row, 4, makeCenteredItem(QString::number(p.turnaroundTime)));
-        m_resultsTable->setItem(row, 5, makeCenteredItem(QString::number(p.waitingTime)));
+        m_resultsTable->setItem(row, 3, makeCenteredItem(QString::number(p.priority)));
+        m_resultsTable->setItem(row, 4, makeCenteredItem(QString::number(p.completionTime)));
+        m_resultsTable->setItem(row, 5, makeCenteredItem(QString::number(p.turnaroundTime)));
+        m_resultsTable->setItem(row, 6, makeCenteredItem(QString::number(p.waitingTime)));
     }
     resizeTableToContents(m_resultsTable);
     m_resultsTable->scrollToTop();

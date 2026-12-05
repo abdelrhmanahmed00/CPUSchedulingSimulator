@@ -4,8 +4,9 @@ A desktop app for simulating and visualizing classic CPU scheduling algorithms, 
 
 ## Features
 
-- **Process management**: add, edit, and delete processes (PID, arrival time, burst time), with input checks (no negative arrival times, burst time > 0, unique PIDs).
-- **Three scheduling algorithms** to choose from in a drop-down.
+- **Process management**: add, edit, and delete processes (PID, arrival time, burst time, priority), with input checks (no negative arrival times, burst time > 0, unique PIDs).
+- **Five scheduling algorithms** to choose from in a drop-down (FCFS, SJF, SRTF, Round Robin, Priority).
+- **Configurable Time Quantum** when Round Robin is selected.
 - **Animated Gantt chart** with Play / Pause / Reset controls and playback speeds of 0.5x, 1x, 2x, and 4x. Idle CPU time is shown as its own segment.
 - **Results table** showing each process's completion, turnaround, and waiting times.
 - **Summary cards**: Total Processes, Average Waiting Time, Average Turnaround Time, and Total Execution Time.
@@ -18,6 +19,8 @@ A desktop app for simulating and visualizing classic CPU scheduling algorithms, 
 | **FCFS** (First Come, First Served) | Non-preemptive | Runs processes in order of arrival. |
 | **SJF** (Shortest Job First) | Non-preemptive | Of the processes that have arrived, runs the one with the shortest burst time. Ties go to the earlier arrival. |
 | **SRTF** (Shortest Remaining Time First) | Preemptive | At every time unit, runs the process with the least remaining time. A newly arrived shorter job preempts the running one. |
+| **Round Robin** (RR) | Preemptive | Time-shares the CPU giving each process a fixed slice (time quantum). |
+| **Priority** | Preemptive | At each time unit, runs the ready process with the lowest priority value (highest priority). Preempts if higher priority arrives. |
 
 All algorithms share the `SchedulingAlgorithm` interface (`schedule()` and `name()`), so adding a new algorithm is straightforward.
 
@@ -41,7 +44,9 @@ CPUSchedulingSimulator/
 │   ├── SchedulingAlgorithm.h   # Abstract base interface
 │   ├── FCFSScheduler.h/.cpp
 │   ├── SJFScheduler.h/.cpp
-│   └── SRTFScheduler.h/.cpp
+│   ├── SRTFScheduler.h/.cpp
+│   ├── RoundRobinScheduler.h/.cpp
+│   └── PriorityScheduler.h/.cpp
 ├── gui/                        # Qt Widgets user interface
 │   ├── mainwindow.h/.cpp       # Main window, process table, controls
 │   ├── Sidebar.h/.cpp          # Navigation sidebar
@@ -50,11 +55,12 @@ CPUSchedulingSimulator/
 │   ├── GanttChartPanel.h/.cpp  # Gantt chart + playback controls
 │   ├── ProcessDialog.h/.cpp    # Add / edit process dialog
 │   └── Theme.h/.cpp            # Colors and stylesheet
-└── original_sources_for_claude/ # Original standalone console versions
-    ├── FCFS(1).CPP               (reference for the ported algorithms)
-    ├── SJF(1).cpp
-    ├── SRTF_VisualStudio_Project(2).zip
-    └── SRTF_extracted/
+└── original_sources_for_claude/ # Standalone header-only reference per algorithm
+    ├── FCFS.h                     (not compiled into the app; same logic
+    ├── SJF.h                       as algorithms/, each in its own namespace)
+    ├── SRTF.h
+    ├── RoundRobin.h
+    └── Priority.h
 ```
 
 ## Build and Run
