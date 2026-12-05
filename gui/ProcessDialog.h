@@ -37,6 +37,7 @@ private:
     QSpinBox *m_pidSpin = nullptr;
     QSpinBox *m_arrivalSpin = nullptr;
     QSpinBox *m_burstSpin = nullptr;
+    QSpinBox *m_prioritySpin = nullptr;
     QLabel *m_errorLabel = nullptr;
 };
 

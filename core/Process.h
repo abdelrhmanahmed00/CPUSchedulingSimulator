@@ -5,6 +5,7 @@ struct Process {
     int pid = 0;
     int arrivalTime = 0;
     int burstTime = 0;
+    int priority = 0;
 
     int remainingTime = 0;
     int completionTime = 0;

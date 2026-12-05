@@ -103,11 +103,19 @@ ProcessDialog::ProcessDialog(const std::vector<Process> &existingProcesses, int 
     m_burstSpin->setFixedHeight(38);
     useWesternArabicNumerals(m_burstSpin);
 
+    m_prioritySpin = new QSpinBox(glassCard);
+    m_prioritySpin->setRange(0, 100000);
+    m_prioritySpin->setValue(0);
+    m_prioritySpin->setFixedHeight(38);
+    m_prioritySpin->setToolTip(QStringLiteral("Lower number = higher priority (used by Priority Scheduling)"));
+    useWesternArabicNumerals(m_prioritySpin);
+
     auto *fieldsLayout = new QVBoxLayout();
     fieldsLayout->setSpacing(14);
     fieldsLayout->addLayout(makeFieldRow(QStringLiteral("Process ID"), m_pidSpin, glassCard));
     fieldsLayout->addLayout(makeFieldRow(QStringLiteral("Arrival Time"), m_arrivalSpin, glassCard));
     fieldsLayout->addLayout(makeFieldRow(QStringLiteral("Burst Time"), m_burstSpin, glassCard));
+    fieldsLayout->addLayout(makeFieldRow(QStringLiteral("Priority (lower = higher)"), m_prioritySpin, glassCard));
     layout->addLayout(fieldsLayout);
 
     m_errorLabel = new QLabel(glassCard);
@@ -141,6 +149,7 @@ void ProcessDialog::setInitialValues(const Process &process)
     m_pidSpin->setValue(process.pid);
     m_arrivalSpin->setValue(process.arrivalTime);
     m_burstSpin->setValue(process.burstTime);
+    m_prioritySpin->setValue(process.priority);
 }
 
 Process ProcessDialog::resultProcess() const
@@ -149,6 +158,7 @@ Process ProcessDialog::resultProcess() const
     p.pid = m_pidSpin->value();
     p.arrivalTime = m_arrivalSpin->value();
     p.burstTime = m_burstSpin->value();
+    p.priority = m_prioritySpin->value();
     return p;
 }
 
